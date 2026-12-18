@@ -29,7 +29,7 @@ dialog{border:1px solid var(--line);border-radius:20px;background:var(--panel);c
 <div id="products" class="grid"><div class="empty">جارٍ تحميل المنتجات...</div></div>
 </main>
 <div class="bottom"><div class="count">السلة: <b id="cartCount">0</b></div><button class="primary" onclick="openCart()">عرض السلة وإكمال الطلب</button></div>
-<dialog id="adminDialog"><h2>إدارة المتجر</h2><div id="adminAuth"><p class="muted">سجّل الدخول ببريد المدير لاستلام رابط آمن.</p><label>البريد الإلكتروني</label><input id="adminEmail" type="email" value="sgsudhdidbdi@gmail.com" readonly><button class="primary" onclick="sendAdminLink()">إرسال رابط الدخول</button><div id="adminAuthMsg" class="toast"></div></div><div id="adminPanel" hidden><div class="row"><b>لوحة المدير</b><button class="chip" onclick="adminSignOut()">تسجيل الخروج</button></div><h3>إضافة منتج</h3><label>اسم المنتج</label><input id="newProductName"><label>الوصف</label><textarea id="newProductDesc"></textarea><label>القسم</label><select id="newProductCategory" style="width:100%;padding:12px;background:#0b1220;color:white;border:1px solid #26364d;border-radius:11px"></select><label>السعر بالدينار العراقي</label><input id="newProductPrice" type="number" min="1"><label>الكمية بالمخزون</label><input id="newProductStock" type="number" min="0" value="1"><label>صورة المنتج</label><input id="newProductImage" type="file" accept="image/*"><button class="primary" onclick="saveProduct()">حفظ المنتج</button><div id="productAdminMsg" class="toast"></div><hr style="border-color:#26364d"><h3>الطلبات</h3><div id="adminOrders" class="muted">جارٍ تحميل الطلبات...</div></div><button class="chip" style="width:100%;margin-top:12px" onclick="adminDialog.close()">إغلاق</button></dialog><dialog id="cartDialog"><h2>سلة المشتريات</h2><div id="cartItems"></div><div class="row"><b>المجموع التقريبي</b><b id="cartTotal">0 د.ع</b></div><hr style="border-color:#26364d">
+<dialog id="adminDialog"><h2>إدارة المتجر</h2><div id="adminAuth"><p class="muted">سجّل الدخول ببريد المدير لاستلام رابط آمن.</p><label>البريد الإلكتروني</label><input id="adminEmail" type="email" value="sgsudhdidbdi@gmail.com" readonly><button class="primary" onclick="sendAdminLink()">إرسال رمز الدخول إلى بريدي</button><label>رمز التحقق المرسل إلى البريد</label><input id="adminOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="أدخل رمز البريد"><button class="primary" style="margin-top:8px" onclick="verifyAdminOtp()">تأكيد الدخول</button><div id="adminAuthMsg" class="toast"></div></div><div id="adminPanel" hidden><div class="row"><b>لوحة المدير</b><button class="chip" onclick="adminSignOut()">تسجيل الخروج</button></div><h3>إضافة منتج</h3><label>اسم المنتج</label><input id="newProductName"><label>الوصف</label><textarea id="newProductDesc"></textarea><label>القسم</label><select id="newProductCategory" style="width:100%;padding:12px;background:#0b1220;color:white;border:1px solid #26364d;border-radius:11px"></select><label>السعر بالدينار العراقي</label><input id="newProductPrice" type="number" min="1"><label>الكمية بالمخزون</label><input id="newProductStock" type="number" min="0" value="1"><label>صورة المنتج</label><input id="newProductImage" type="file" accept="image/*"><button class="primary" onclick="saveProduct()">حفظ المنتج</button><div id="productAdminMsg" class="toast"></div><hr style="border-color:#26364d"><h3>الطلبات</h3><div id="adminOrders" class="muted">جارٍ تحميل الطلبات...</div></div><button class="chip" style="width:100%;margin-top:12px" onclick="adminDialog.close()">إغلاق</button></dialog><dialog id="cartDialog"><h2>سلة المشتريات</h2><div id="cartItems"></div><div class="row"><b>المجموع التقريبي</b><b id="cartTotal">0 د.ع</b></div><hr style="border-color:#26364d">
 <h3>بيانات التوصيل</h3>
 <label>الاسم الكامل</label><input id="customerName" autocomplete="name">
 <label>رقم الهاتف</label><input id="customerPhone" type="tel" autocomplete="tel">
@@ -93,8 +93,16 @@ const adminEmail='sgsudhdidbdi@gmail.com';
 async function openAdmin(){document.getElementById('adminDialog').showModal();await refreshAdminState()}
 async function sendAdminLink(){
  const msg=document.getElementById('adminAuthMsg');msg.textContent='جارٍ إرسال رابط الدخول...';
- const {error}=await db.auth.signInWithOtp({email:adminEmail,options:{emailRedirectTo:window.location.href,shouldCreateUser:true}});
- msg.textContent=error?('تعذر الإرسال: '+error.message):'تم إرسال رابط تسجيل الدخول إلى بريدك. افتح الرسالة من هاتفك واضغط الرابط.';
+ const {error}=await db.auth.signInWithOtp({email:adminEmail,options:{shouldCreateUser:true}});
+ msg.textContent=error?('تعذر الإرسال: '+error.message):'تم إرسال رمز تحقق إلى بريدك. أدخل الرمز هنا لإكمال الدخول.';
+}
+async function verifyAdminOtp(){
+ const token=document.getElementById('adminOtp').value.trim(),msg=document.getElementById('adminAuthMsg');
+ if(token.length<6){msg.textContent='أدخل رمز التحقق الموجود في البريد.';return}
+ msg.textContent='جارٍ التحقق...';
+ const {data,error}=await db.auth.verifyOtp({email:adminEmail,token,type:'email'});
+ if(error){msg.textContent='رمز غير صحيح أو منتهي: '+error.message;return}
+ await refreshAdminState();
 }
 async function refreshAdminState(){
  const {data:{session}}=await db.auth.getSession();
