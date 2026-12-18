@@ -1,0 +1,8 @@
+{
+  "appId": "iq.mahdi.market",
+  "appName": "mahdi MARKET",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
