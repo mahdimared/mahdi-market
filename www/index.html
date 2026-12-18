@@ -20,7 +20,7 @@ dialog{border:1px solid var(--line);border-radius:20px;background:var(--panel);c
 @media(min-width:650px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.photo{height:180px}}
 </style></head>
 <body>
-<header><div class="brand">mahdi <span>MARKET</span></div><div class="sub">كل احتياجاتك بمكان واحد</div></header>
+<header><div class="brand">mahdi <span>MARKET</span></div><div class="sub">كل احتياجاتك بمكان واحد</div><button class="chip" style="margin-top:10px" onclick="openAdmin()">إدارة المتجر</button></header>
 <main>
 <section class="hero"><h1>تسوّق بسهولة وأمان</h1><p>ملابس، إلكترونيات، إكسسوارات، عطور ومنتجات متنوعة.</p></section>
 <input id="search" class="search" placeholder="ابحث عن منتج..." />
@@ -29,7 +29,7 @@ dialog{border:1px solid var(--line);border-radius:20px;background:var(--panel);c
 <div id="products" class="grid"><div class="empty">جارٍ تحميل المنتجات...</div></div>
 </main>
 <div class="bottom"><div class="count">السلة: <b id="cartCount">0</b></div><button class="primary" onclick="openCart()">عرض السلة وإكمال الطلب</button></div>
-<dialog id="cartDialog"><h2>سلة المشتريات</h2><div id="cartItems"></div><div class="row"><b>المجموع التقريبي</b><b id="cartTotal">0 د.ع</b></div><hr style="border-color:#26364d">
+<dialog id="adminDialog"><h2>إدارة المتجر</h2><div id="adminAuth"><p class="muted">سجّل الدخول ببريد المدير لاستلام رابط آمن.</p><label>البريد الإلكتروني</label><input id="adminEmail" type="email" value="sgsudhdidbdi@gmail.com" readonly><button class="primary" onclick="sendAdminLink()">إرسال رابط الدخول</button><div id="adminAuthMsg" class="toast"></div></div><div id="adminPanel" hidden><div class="row"><b>لوحة المدير</b><button class="chip" onclick="adminSignOut()">تسجيل الخروج</button></div><h3>إضافة منتج</h3><label>اسم المنتج</label><input id="newProductName"><label>الوصف</label><textarea id="newProductDesc"></textarea><label>القسم</label><select id="newProductCategory" style="width:100%;padding:12px;background:#0b1220;color:white;border:1px solid #26364d;border-radius:11px"></select><label>السعر بالدينار العراقي</label><input id="newProductPrice" type="number" min="1"><label>الكمية بالمخزون</label><input id="newProductStock" type="number" min="0" value="1"><label>صورة المنتج</label><input id="newProductImage" type="file" accept="image/*"><button class="primary" onclick="saveProduct()">حفظ المنتج</button><div id="productAdminMsg" class="toast"></div><hr style="border-color:#26364d"><h3>الطلبات</h3><div id="adminOrders" class="muted">جارٍ تحميل الطلبات...</div></div><button class="chip" style="width:100%;margin-top:12px" onclick="adminDialog.close()">إغلاق</button></dialog><dialog id="cartDialog"><h2>سلة المشتريات</h2><div id="cartItems"></div><div class="row"><b>المجموع التقريبي</b><b id="cartTotal">0 د.ع</b></div><hr style="border-color:#26364d">
 <h3>بيانات التوصيل</h3>
 <label>الاسم الكامل</label><input id="customerName" autocomplete="name">
 <label>رقم الهاتف</label><input id="customerPhone" type="tel" autocomplete="tel">
@@ -88,4 +88,43 @@ async function placeOrder(){
  cart={};updateCart();await load();
 }
 load();
+
+const adminEmail='sgsudhdidbdi@gmail.com';
+async function openAdmin(){document.getElementById('adminDialog').showModal();await refreshAdminState()}
+async function sendAdminLink(){
+ const msg=document.getElementById('adminAuthMsg');msg.textContent='جارٍ إرسال رابط الدخول...';
+ const {error}=await db.auth.signInWithOtp({email:adminEmail,options:{emailRedirectTo:window.location.href,shouldCreateUser:true}});
+ msg.textContent=error?('تعذر الإرسال: '+error.message):'تم إرسال رابط تسجيل الدخول إلى بريدك. افتح الرسالة من هاتفك واضغط الرابط.';
+}
+async function refreshAdminState(){
+ const {data:{session}}=await db.auth.getSession();
+ if(!session){document.getElementById('adminAuth').hidden=false;document.getElementById('adminPanel').hidden=true;return}
+ const {data,error}=await db.from('admin_users').select('user_id').eq('user_id',session.user.id).maybeSingle();
+ if(error||!data){document.getElementById('adminAuth').hidden=false;document.getElementById('adminPanel').hidden=true;document.getElementById('adminAuthMsg').textContent='هذا الحساب ليس لديه صلاحية مدير.';return}
+ document.getElementById('adminAuth').hidden=true;document.getElementById('adminPanel').hidden=false;
+ const sel=document.getElementById('newProductCategory');sel.innerHTML=categories.map(c=>'<option value="'+c.id+'">'+esc(c.name)+'</option>').join('');
+ await loadAdminOrders();
+}
+async function adminSignOut(){await db.auth.signOut();await refreshAdminState()}
+db.auth.onAuthStateChange(()=>{setTimeout(()=>{if(document.getElementById('adminDialog').open)refreshAdminState()},0)});
+async function saveProduct(){
+ const msg=document.getElementById('productAdminMsg');const name=document.getElementById('newProductName').value.trim(),price=Number(document.getElementById('newProductPrice').value),stock=Number(document.getElementById('newProductStock').value),file=document.getElementById('newProductImage').files[0];
+ if(name.length<2||!Number.isFinite(price)||price<=0||!Number.isInteger(stock)||stock<0){msg.textContent='أدخل الاسم والسعر والمخزون بشكل صحيح.';return}
+ msg.textContent='جارٍ حفظ المنتج...';let image_url=null;
+ if(file){const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');const path=Date.now()+'-'+Math.random().toString(36).slice(2)+'.'+ext;const {error:upErr}=await db.storage.from('mahdi-products').upload(path,file,{upsert:false,contentType:file.type||'image/jpeg'});if(upErr){msg.textContent='فشل رفع الصورة: '+upErr.message;return}image_url=db.storage.from('mahdi-products').getPublicUrl(path).data.publicUrl}
+ const {error}=await db.from('products').insert({name,description:document.getElementById('newProductDesc').value.trim(),category_id:document.getElementById('newProductCategory').value||null,price_iqd:price,stock_quantity:stock,image_url,is_active:true});
+ if(error){msg.textContent='تعذر حفظ المنتج: '+error.message;return}
+ msg.textContent='تمت إضافة المنتج بنجاح.';['newProductName','newProductDesc','newProductPrice'].forEach(id=>document.getElementById(id).value='');document.getElementById('newProductImage').value='';await load();
+}
+async function loadAdminOrders(){
+ const el=document.getElementById('adminOrders');el.textContent='جارٍ تحميل الطلبات...';
+ const {data,error}=await db.from('orders').select('id,order_number,customer_name,customer_phone,delivery_address,status,total_iqd,created_at').order('created_at',{ascending:false}).limit(50);
+ if(error){el.textContent='تعذر تحميل الطلبات: '+error.message;return}
+ if(!data.length){el.textContent='لا توجد طلبات حتى الآن.';return}
+ const statuses=['pending','confirmed','preparing','shipped','completed','cancelled'];
+ const labels={pending:'قيد المراجعة',confirmed:'مؤكد',preparing:'قيد التجهيز',shipped:'تم الشحن',completed:'مكتمل',cancelled:'ملغي'};
+ el.innerHTML=data.map(o=>'<article style="border:1px solid #26364d;border-radius:12px;padding:12px;margin:10px 0"><b>طلب #'+esc(o.order_number)+'</b> — '+esc(o.customer_name)+'<div class="muted">'+esc(o.customer_phone)+' · '+esc(o.delivery_address)+'</div><div style="margin:8px 0;color:#39c5ff">'+money(o.total_iqd)+'</div><select onchange="changeOrderStatus(\''+o.id+'\',this.value)" style="width:100%;padding:10px;background:#0b1220;color:white;border:1px solid #26364d;border-radius:10px">'+statuses.map(s=>'<option value="'+s+'" '+(o.status===s?'selected':'')+'>'+labels[s]+'</option>').join('')+'</select></article>').join('');
+}
+async function changeOrderStatus(id,status){const {error}=await db.from('orders').update({status}).eq('id',id);if(error)alert('تعذر تحديث الطلب: '+error.message);else await loadAdminOrders()}
+
 </script></body></html>
