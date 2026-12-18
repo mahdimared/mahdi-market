@@ -120,7 +120,7 @@ async function saveProduct(){
  if(name.length<2||!Number.isFinite(price)||price<=0||!Number.isInteger(stock)||stock<0){msg.textContent='أدخل الاسم والسعر والمخزون بشكل صحيح.';return}
  msg.textContent='جارٍ حفظ المنتج...';let image_url=null;
  if(file){const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');const path=Date.now()+'-'+Math.random().toString(36).slice(2)+'.'+ext;const {error:upErr}=await db.storage.from('mahdi-products').upload(path,file,{upsert:false,contentType:file.type||'image/jpeg'});if(upErr){msg.textContent='فشل رفع الصورة: '+upErr.message;return}image_url=db.storage.from('mahdi-products').getPublicUrl(path).data.publicUrl}
- const {error}=await db.from('products').insert({name,description:document.getElementById('newProductDesc').value.trim(),category_id:document.getElementById('newProductCategory').value||null,price_iqd:price,stock_quantity:stock,image_url,is_active:true});
+ const {error}=await db.from('products').insert({name,description:document.getElementById('newProductDesc').value.trim(),category_id:document.getElementById('newProductCategory').value||null,price_iqd:price,stock_quantity:stock,image_url,is_active:true,is_featured:false});
  if(error){msg.textContent='تعذر حفظ المنتج: '+error.message;return}
  msg.textContent='تمت إضافة المنتج بنجاح.';['newProductName','newProductDesc','newProductPrice'].forEach(id=>document.getElementById(id).value='');document.getElementById('newProductImage').value='';await load();
 }
